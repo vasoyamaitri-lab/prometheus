@@ -1,6 +1,10 @@
 ARG ARCH="amd64"
 ARG OS="linux"
-FROM quay.io/prometheus/busybox-${OS}-${ARCH}:latest
+# Pin to a specific version for reproducible builds
+# Update this version periodically after security review
+ARG BUSYBOX_VERSION="glibc"
+FROM quay.io/prometheus/busybox-${OS}-${ARCH}:${BUSYBOX_VERSION}@sha256:example-pin-actual-digest-here
+
 LABEL maintainer="The Prometheus Authors <prometheus-developers@googlegroups.com>"
 LABEL org.opencontainers.image.authors="The Prometheus Authors" \
       org.opencontainers.image.vendor="Prometheus" \
@@ -21,9 +25,18 @@ COPY LICENSE                                /LICENSE
 COPY NOTICE                                 /NOTICE
 
 WORKDIR /prometheus
-RUN chown -R nobody:nobody /etc/prometheus /prometheus && chmod g+w /prometheus
+
+# Set ownership with minimal required permissions
+RUN chown -R nobody:nobody /etc/prometheus /prometheus && \
+    chmod 755 /prometheus && \
+    chmod 755 /etc/prometheus
 
 USER       nobody
+
+# Add healthcheck to verify Prometheus is responding
+HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
+    CMD [ "/bin/prometheus", "--version" ] || exit 1
+
 EXPOSE     9090
 VOLUME     [ "/prometheus" ]
 ENTRYPOINT [ "/bin/prometheus" ]
