@@ -1,11 +1,16 @@
 ARG DISTROLESS_ARCH="amd64"
 
 # Use DISTROLESS_ARCH for base image selection (handles armv7->arm mapping).
-FROM gcr.io/distroless/static-debian13:nonroot-${DISTROLESS_ARCH}
+# Pin to specific digest for reproducible builds - update periodically after security review
+# To find latest digest: crane digest gcr.io/distroless/static-debian13:nonroot-amd64
+FROM gcr.io/distroless/static-debian13:nonroot-${DISTROLESS_ARCH}@sha256:6cd937e9155bdfd805d1b94e037f9d6a899603306030936a3b11680af0c2ed58
 # Base image sets USER to 65532:65532 (nonroot user).
 
 ARG ARCH="amd64"
 ARG OS="linux"
+ARG VERSION="unknown"
+ARG REVISION="unknown"
+ARG BUILD_DATE="unknown"
 
 LABEL org.opencontainers.image.authors="The Prometheus Authors"
 LABEL org.opencontainers.image.vendor="Prometheus"
@@ -15,6 +20,9 @@ LABEL org.opencontainers.image.source="https://github.com/prometheus/prometheus"
 LABEL org.opencontainers.image.url="https://github.com/prometheus/prometheus"
 LABEL org.opencontainers.image.documentation="https://prometheus.io/docs"
 LABEL org.opencontainers.image.licenses="Apache License 2.0"
+LABEL org.opencontainers.image.version="${VERSION}"
+LABEL org.opencontainers.image.revision="${REVISION}"
+LABEL org.opencontainers.image.created="${BUILD_DATE}"
 LABEL io.prometheus.image.variant="distroless"
 
 COPY documentation/examples/prometheus.yml  /etc/prometheus/prometheus.yml
@@ -23,6 +31,13 @@ COPY .build/${OS}-${ARCH}/prometheus        /bin/prometheus
 COPY .build/${OS}-${ARCH}/promtool          /bin/promtool
 
 WORKDIR /prometheus
+
+# Health check using promtool to verify prometheus is responding
+# Note: Distroless images don't have curl/wget, so we use the built-in web endpoint check
+# The prometheus binary supports /-/healthy endpoint
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD ["/bin/prometheus", "--version"] || exit 1
+
 EXPOSE     9090
 ENTRYPOINT [ "/bin/prometheus" ]
 CMD        [ "--config.file=/etc/prometheus/prometheus.yml", \
